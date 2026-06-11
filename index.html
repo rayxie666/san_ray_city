@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>圣雷城 Saint Ray City</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000;
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
+  canvas#game { display: block; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; user-select: none; }
+
+  /* 左上：血条 + 金钱 */
+  #status { position: absolute; top: 18px; left: 20px; }
+  #health-bar { width: 220px; height: 14px; background: rgba(0,0,0,.5);
+    border: 1px solid rgba(255,255,255,.4); border-radius: 7px; overflow: hidden; }
+  #health-fill { height: 100%; width: 100%; background: linear-gradient(90deg,#39c46a,#7ee08f);
+    transition: width .15s; }
+  #money { margin-top: 8px; color: #aef3b3; font-size: 20px; font-weight: 700;
+    text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+
+  /* 右上：通缉星 */
+  #stars { position: absolute; top: 16px; right: 24px; font-size: 26px;
+    letter-spacing: 4px; color: #ffd23e; text-shadow: 0 0 8px rgba(255,180,0,.7); }
+  #stars .off { color: rgba(255,255,255,.18); text-shadow: none; }
+
+  /* 顶部中间：任务目标 */
+  #objective-wrap { position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    text-align: center; max-width: 60vw; }
+  #mission-name { color: #ffd23e; font-size: 14px; font-weight: 700;
+    text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+  #objective { color: #fff; font-size: 17px; font-weight: 600;
+    text-shadow: 0 1px 4px rgba(0,0,0,.9); margin-top: 2px; }
+  #obj-dist { color: #cdd7e0; font-size: 13px; margin-top: 2px;
+    text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+
+  /* 右下：小地图 */
+  #minimap { position: absolute; right: 18px; bottom: 18px; width: 200px; height: 200px;
+    border-radius: 10px; border: 2px solid rgba(255,255,255,.35);
+    background: #15240f; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+
+  /* 左下：弹药 / 提示 */
+  #ammo { position: absolute; left: 22px; bottom: 64px; color: #fff; font-size: 20px;
+    font-weight: 700; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+  #hint { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%);
+    color: #fff; background: rgba(0,0,0,.55); padding: 8px 18px; border-radius: 8px;
+    font-size: 16px; display: none; }
+  #speed { position: absolute; left: 22px; bottom: 28px; color: #9fc2e8; font-size: 16px;
+    font-weight: 600; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+
+  /* 中央准星 */
+  #crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    color: rgba(255,255,255,.9); font-size: 20px; text-shadow: 0 0 4px #000; }
+
+  /* 浮动消息（奖励等） */
+  #msg { position: absolute; left: 50%; top: 30%; transform: translateX(-50%);
+    color: #ffe98a; font-size: 26px; font-weight: 800; text-shadow: 0 2px 8px rgba(0,0,0,.9);
+    opacity: 0; transition: opacity .3s; text-align: center; }
+
+  /* 对话框 */
+  #dialogue { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%);
+    width: min(680px, 86vw); background: rgba(10,14,20,.85); border: 1px solid rgba(255,210,62,.5);
+    border-radius: 12px; padding: 14px 20px; display: none; }
+  #dlg-speaker { color: #ffd23e; font-weight: 800; font-size: 16px; margin-bottom: 4px; }
+  #dlg-text { color: #f1f3f5; font-size: 17px; line-height: 1.5; }
+  #dlg-hint { color: #8fa3b8; font-size: 12px; text-align: right; margin-top: 6px; }
+
+  /* 全屏覆盖层 */
+  .overlay { position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; background: rgba(5,8,14,.92);
+    color: #fff; z-index: 10; text-align: center; }
+  .overlay h1 { font-size: 56px; letter-spacing: 6px; color: #ffd23e;
+    text-shadow: 0 0 24px rgba(255,180,0,.5); margin-bottom: 6px; }
+  .overlay h2 { font-size: 18px; color: #9fb4c8; font-weight: 500; margin-bottom: 28px; }
+  .overlay .controls { display: grid; grid-template-columns: auto auto; gap: 6px 18px;
+    font-size: 15px; color: #d7dee6; text-align: left; margin-bottom: 30px; }
+  .overlay .controls b { color: #ffd23e; font-weight: 700; }
+  .overlay .go { font-size: 20px; color: #fff; background: #c8501e; padding: 12px 42px;
+    border-radius: 10px; cursor: pointer; pointer-events: auto; }
+  .overlay .go:hover { background: #e2602a; }
+  #pause-overlay, #wasted-overlay { display: none; }
+  #wasted-overlay h1 { color: #d33; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+
+<div id="hud">
+  <div id="status">
+    <div id="health-bar"><div id="health-fill"></div></div>
+    <div id="money">$ 0</div>
+  </div>
+  <div id="stars"></div>
+  <div id="objective-wrap">
+    <div id="mission-name"></div>
+    <div id="objective"></div>
+    <div id="obj-dist"></div>
+  </div>
+  <div id="crosshair">+</div>
+  <div id="ammo"></div>
+  <div id="speed"></div>
+  <div id="hint"></div>
+  <div id="msg"></div>
+  <canvas id="minimap" width="200" height="200"></canvas>
+  <div id="dialogue">
+    <div id="dlg-speaker"></div>
+    <div id="dlg-text"></div>
+    <div id="dlg-hint">按 E 继续</div>
+  </div>
+</div>
+
+<div id="start-overlay" class="overlay">
+  <h1>圣 雷 城</h1>
+  <h2>SAINT RAY CITY — 开放世界原型</h2>
+  <div class="controls">
+    <span><b>W A S D</b></span><span>移动 / 驾驶</span>
+    <span><b>鼠标</b></span><span>视角 / 瞄准</span>
+    <span><b>左键</b></span><span>射击（步行时）</span>
+    <span><b>Shift / 空格</b></span><span>奔跑 / 跳跃（开车时为手刹）</span>
+    <span><b>F</b></span><span>上下车（也可以抢路人的车）</span>
+    <span><b>E</b></span><span>接任务 / 推进对话</span>
+    <span><b>↑ ↓</b></span><span>飞机俯仰（W/S 控制油门）</span>
+    <span><b>Esc</b></span><span>暂停</span>
+  </div>
+  <div class="go" id="start-btn">点 击 开 始</div>
+</div>
+
+<div id="pause-overlay" class="overlay">
+  <h1>已暂停</h1>
+  <h2>点击屏幕继续游戏</h2>
+</div>
+
+<div id="wasted-overlay" class="overlay">
+  <h1>你 挂 了</h1>
+  <h2>正在送往圣雷城中心医院……</h2>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
